@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  /* HealthTech / Clean UI Palette (Primary Emerald + Deep Petrol + Pure White + Soft Mint) */
+  --color-emerald-500: #259688;
+  --color-emerald-600: #259688;
+  --color-emerald-700: #1E7569;
+  --color-mint-soft: #EBF3F1;
+  --color-surface: #FFFFFF;
+  --color-petrol: #112A34;
+  --color-neutral-muted: #6C7A78;
+  --color-neutral-border: #D5E0DE;
+
+  /* Compatibility aliases mapped to HealthTech tokens */
+  --color-sage-700: #1E7569;
+  --color-sage-600: #259688;
+  --color-sage-500: #259688;
+  --color-moss: #6C7A78;
+  --color-mist: #EBF3F1;
+  --color-ivory: #EBF3F1;
+  --color-ivory-surface: #FFFFFF;
+  --color-ivory-soft: #EBF3F1;
+  --color-sand: #D5E0DE;
+  --color-sand-soft: #D5E0DE;
+  --color-ink: #112A34;
+  --color-ink-muted: #6C7A78;
+
+  --font-sans: "Helvetica Neue", Helvetica, "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-mint-soft);
+    color: var(--color-petrol);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: #D5E0DE;
+    color: #112A34;
+  }
+}
+
+@keyframes brandFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-brand-fade-up {
+  animation: brandFadeUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.portrait-gradient-mask {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 60%,
+    rgba(0, 0, 0, 0.72) 78%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 1) 60%,
+    rgba(0, 0, 0, 0.72) 78%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}

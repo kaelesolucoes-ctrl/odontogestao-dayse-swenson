@@ -1,0 +1,20 @@
+[package]
+name = "odontogestao"
+version = "0.1.0"
+description = "Sistema de gestao para consultorio odontologico"
+authors = ["Kaele Solucoes"]
+edition = "2021"
+
+[lib]
+name = "odontogestao_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

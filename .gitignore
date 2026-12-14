@@ -1,0 +1,21 @@
+# Dependências e build
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Variáveis de ambiente e chaves privadas
+.env
+.env.local
+.env.*.local
+*.key
+
+# Tauri / Rust build
+src-tauri/target/
+src-tauri/gen/
+
+# Editores e sistema
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
