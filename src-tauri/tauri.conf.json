@@ -45,7 +45,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEK",
       "endpoints": [
-        "https://github.com/SEU-USUARIO/SEU-REPOSITORIO/releases/latest/download/latest.json"
+        "https://github.com/kaelesolucoes-ctrl/odontogestao-dayse-swenson/releases/latest/download/latest.json"
       ]
     }
   }
