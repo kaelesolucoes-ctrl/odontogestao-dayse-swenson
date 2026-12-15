@@ -67,7 +67,7 @@ export function LoginPage() {
         className="pointer-events-none absolute -bottom-28 -right-24 h-80 w-80 rounded-full bg-[#1E7569]/10 blur-3xl"
       />
 
-      <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-4 sm:px-8 lg:min-h-0 lg:px-10 lg:py-5">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-4 sm:px-8 lg:min-h-0 lg:px-8 lg:py-5">
         {/* Header / Branding Oficial no Topo */}
         <header className="flex shrink-0 flex-col items-center justify-between gap-2.5 sm:flex-row">
           <DraDayseLogo variant="emerald" size="md" />
@@ -77,37 +77,37 @@ export function LoginPage() {
           </span>
         </header>
 
-        {/* Conteúdo Principal Centralizado e Proporcional à Tela */}
-        <main className="my-auto grid flex-1 items-center gap-6 py-4 lg:min-h-0 lg:grid-cols-12 lg:gap-10 lg:py-2">
-          {/* Coluna de Destaque: Foto da Dra. Dayse Swenson com Fade-in e Fusão Gradiente na Base */}
-          <section className="order-1 flex flex-col items-center text-center lg:col-span-6 lg:items-start lg:text-left">
-            <div className="relative mx-auto flex justify-center lg:mx-0">
+        {/* Conteúdo Principal Centralizado e Uniforme */}
+        <main className="my-auto grid flex-1 items-center justify-items-center gap-5 py-3 lg:min-h-0 lg:grid-cols-12 lg:gap-4 lg:py-0">
+          {/* Coluna de Destaque: Foto da Dra. Dayse Swenson maior, centralizada e mais próxima do card */}
+          <section className="order-1 flex flex-col items-center justify-center text-center lg:col-span-6">
+            <div className="relative -mt-4 flex justify-center lg:-mt-8">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-6 top-8 bottom-10 rounded-full bg-[#259688]/14 blur-3xl"
+                className="pointer-events-none absolute inset-x-4 top-10 bottom-10 rounded-full bg-[#259688]/15 blur-3xl"
               />
               <img
                 src="/branding/dra-dayse-swenson.png"
                 alt="Dra. Dayse Swenson — Endodontista"
-                className="animate-brand-fade-up portrait-gradient-mask relative z-10 max-h-[38vh] w-auto select-none object-contain sm:max-h-[44vh] lg:max-h-[54vh]"
+                className="animate-brand-fade-up portrait-gradient-mask relative z-10 max-h-[46vh] w-auto select-none object-contain sm:max-h-[54vh] lg:max-h-[68vh]"
               />
             </div>
 
-            <div className="-mt-5 relative z-20 max-w-md space-y-1.5">
+            <div className="-mt-10 relative z-20 max-w-sm space-y-1">
               <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#1E7569]">
                 Consultório Odontológico
               </p>
-              <h1 className="text-xl font-bold tracking-tight text-[#112A34] sm:text-2xl lg:text-[28px] lg:leading-tight">
+              <h1 className="text-xl font-bold tracking-tight text-[#112A34] sm:text-2xl lg:leading-tight">
                 Saúde bucal completa em um só lugar.
               </h1>
               <p className="text-xs leading-relaxed text-[#6C7A78] sm:text-sm">
-                Atendimento especializado, agenda clínica, prontuário e gestão integrados para toda a equipe.
+                Atendimento especializado, agenda clínica, prontuário e gestão integrados.
               </p>
             </div>
           </section>
 
-          {/* Coluna de Acesso: Card de Login Branco Puro */}
-          <section className="order-2 mx-auto w-full max-w-md space-y-3.5 lg:col-span-6 lg:ml-auto lg:mr-0">
+          {/* Coluna de Acesso: Card de Login Branco Puro mais próximo e centralizado */}
+          <section className="order-2 w-full max-w-[410px] space-y-3.5 lg:col-span-6">
             {!isSupabaseConfigured && <SupabaseSetupNotice />}
 
             {user && profileError && (

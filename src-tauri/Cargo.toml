@@ -1,6 +1,6 @@
 [package]
 name = "odontogestao"
-version = "0.1.6"
+version = "0.1.7"
 description = "Dra. Dayse Swenson - Consultorio Odontologico"
 authors = ["Kaele Solucoes"]
 edition = "2021"
