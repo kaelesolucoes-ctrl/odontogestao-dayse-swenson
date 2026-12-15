@@ -60,6 +60,7 @@ export function OdontogramToothSvg({
   const prosthesisRec = records.find((r) => r.condition === 'prosthesis')
   const extractionRec = records.find((r) => r.condition === 'extraction')
   const cariesRecords = records.filter((r) => r.condition === 'caries')
+  const restorationRecords = records.filter((r) => r.condition === 'restoration')
 
   // Formas anatômicas no espaço 44 x 66 (raiz para CIMA; arcada inferior espelhada em Y)
   const rootPath =
@@ -216,6 +217,60 @@ export function OdontogramToothSvg({
           return (
             <circle
               key={c.id}
+              cx="22"
+              cy="47"
+              r="3.2"
+              fill={color}
+              pointerEvents="none"
+            />
+          )
+        })}
+
+        {/* Ilustração anatômica de Restauração nas bordas da coroa */}
+        {restorationRecords.map((r) => {
+          const color = getRecordColor(r)
+          if (r.region === 'occlusal' || r.region === 'crown' || r.region === 'whole') {
+            return (
+              <ellipse
+                key={r.id}
+                cx="22"
+                cy="58"
+                rx="6.8"
+                ry="2.8"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          if (r.region === leftFace) {
+            return (
+              <ellipse
+                key={r.id}
+                cx="10.5"
+                cy="49"
+                rx="2.6"
+                ry="4.2"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          if (r.region === rightFace) {
+            return (
+              <ellipse
+                key={r.id}
+                cx="33.5"
+                cy="49"
+                rx="2.6"
+                ry="4.2"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          return (
+            <circle
+              key={r.id}
               cx="22"
               cy="47"
               r="3.2"
