@@ -92,31 +92,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#EBF3F1] text-[#112A34]">
-      {/* Sidebar Desktop (recolhível) */}
+      {/* Sidebar Desktop (recolhível e compacta) */}
       <aside
         className={cn(
           'hidden md:fixed md:inset-y-0 md:left-0 md:flex md:flex-col md:border-r md:border-[#D5E0DE] md:bg-white transition-[width] duration-200',
-          sidebarCollapsed ? 'md:w-20' : 'md:w-72',
+          sidebarCollapsed ? 'md:w-[68px]' : 'md:w-56',
         )}
       >
         <div
           className={cn(
-            'flex h-20 items-center border-b border-[#D5E0DE]',
-            sidebarCollapsed ? 'justify-center px-3' : 'justify-between px-5',
+            'flex h-16 shrink-0 items-center border-b border-[#D5E0DE]',
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3.5',
           )}
         >
           {!sidebarCollapsed && (
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src="/pwa-icon.svg"
                 alt="Dra. Dayse Swenson"
-                className="h-10 w-10 shrink-0 rounded-2xl shadow-xs"
+                className="h-8 w-8 shrink-0 rounded-xl shadow-xs"
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold tracking-tight text-[#112A34]">
+                <p className="truncate text-[13px] font-bold leading-tight tracking-tight text-[#112A34]">
                   Dra. Dayse Swenson
                 </p>
-                <p className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#1E7569]">
+                <p className="truncate text-[10px] font-medium uppercase tracking-[0.1em] text-[#1E7569]">
                   {clinic?.name ?? 'Endodontista'}
                 </p>
               </div>
@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={toggleSidebar}
             title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
             aria-label={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ivory hover:text-ink cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ivory hover:text-ink cursor-pointer"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -138,7 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-3">
           {navItems.map((item) => {
             const Icon = item.icon
             const isActive =
@@ -150,33 +150,33 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={item.path}
                 title={sidebarCollapsed ? item.label : undefined}
                 className={cn(
-                  'flex items-center rounded-full text-sm transition-all',
+                  'flex items-center rounded-xl text-[13px] transition-all',
                   sidebarCollapsed
-                    ? 'justify-center px-2 py-2.5'
-                    : 'justify-between px-4 py-2.5',
+                    ? 'justify-center px-2 py-2'
+                    : 'justify-between px-3 py-2',
                   isActive
                     ? 'bg-[#EBF3F1] font-bold text-[#1E7569] shadow-[0_2px_10px_-6px_rgba(17,42,52,0.12)]'
                     : 'font-medium text-[#6C7A78] hover:bg-[#EBF3F1]/60 hover:text-[#112A34]',
                 )}
               >
-                <span className="flex items-center gap-3">
+                <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={cn(
                       'h-4 w-4 shrink-0',
                       isActive ? 'text-[#259688]' : 'text-[#6C7A78]',
                     )}
                   />
-                  {!sidebarCollapsed && <span>{item.label}</span>}
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </span>
               </Link>
             )
           })}
         </nav>
 
-        {/* Cartão de Perfil */}
-        <div className="border-t border-[#D5E0DE] p-3 space-y-3">
+        {/* Cartão de Perfil compacto */}
+        <div className="shrink-0 border-t border-[#D5E0DE] p-2.5 space-y-2">
           {!sidebarCollapsed && (
-            <div className="flex items-center justify-between px-2">
+            <div className="flex items-center justify-between px-1">
               <Badge variant={isOnline ? 'teal' : 'amber'}>
                 {isOnline ? (
                   <>
@@ -190,23 +190,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </>
                 )}
               </Badge>
-              <span className="text-[11px] font-medium tracking-wider text-[#6C7A78]">
-                v0.1.5
+              <span className="text-[10px] font-medium tracking-wider text-[#6C7A78]">
+                v0.1.6
               </span>
             </div>
           )}
 
           {sidebarCollapsed ? (
-            <div className="flex flex-col items-center gap-2.5">
+            <div className="flex flex-col items-center gap-2">
               <div
                 title={`${profile.full_name} (${ROLE_LABELS[profile.role]})`}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#EBF3F1] text-xs font-bold text-[#1E7569]"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[#EBF3F1] text-xs font-bold text-[#1E7569]"
               >
                 {initials}
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white',
+                    'absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white',
                     isOnline ? 'bg-[#259688]' : 'bg-[#B97719]',
                   )}
                 />
@@ -216,29 +216,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                 title="Sair / Trocar usuário"
                 aria-label="Sair / Trocar usuário"
                 onClick={() => void signOut()}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1] hover:text-[#112A34] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1] hover:text-[#112A34] cursor-pointer"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : (
-            <div className="rounded-[20px] border border-[#D5E0DE] bg-[#EBF3F1]/55 p-3.5">
-              <div className="flex items-center gap-3">
-                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EBF3F1] text-xs font-bold text-[#1E7569] border border-[#D5E0DE]">
+            <div className="rounded-2xl border border-[#D5E0DE] bg-[#EBF3F1]/55 p-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EBF3F1] text-[11px] font-bold text-[#1E7569] border border-[#D5E0DE]">
                   {initials}
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white',
+                      'absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white',
                       isOnline ? 'bg-[#259688]' : 'bg-[#B97719]',
                     )}
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#112A34]">
+                  <p className="truncate text-xs font-bold text-[#112A34]">
                     {profile.full_name}
                   </p>
-                  <p className="truncate text-xs text-[#6C7A78]">
+                  <p className="truncate text-[11px] text-[#6C7A78]">
                     {ROLE_LABELS[profile.role]}
                     {profile.cro ? ` • ${profile.cro}` : ''}
                   </p>
@@ -248,11 +248,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-3 w-full"
+                className="mt-2.5 h-8 w-full text-xs"
                 onClick={() => void signOut()}
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Sair / Trocar usuário
+                Sair / Trocar
               </Button>
             </div>
           )}
@@ -357,11 +357,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* Conteúdo Principal com mais respiro */}
+      {/* Conteúdo Principal com mais espaço útil */}
       <main
         className={cn(
           'pb-28 md:pb-12 transition-[padding] duration-200',
-          sidebarCollapsed ? 'md:pl-20' : 'md:pl-72',
+          sidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-56',
         )}
       >
         <div className="mx-auto max-w-7xl px-4 py-7 sm:px-7 lg:px-10">
