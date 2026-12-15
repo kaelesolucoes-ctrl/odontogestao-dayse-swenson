@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
               </Badge>
               <span className="text-[11px] font-medium tracking-wider text-[#6C7A78]">
-                v0.1.4
+                v0.1.5
               </span>
             </div>
           )}
