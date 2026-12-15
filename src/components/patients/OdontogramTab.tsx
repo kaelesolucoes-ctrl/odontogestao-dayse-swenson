@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Ban,
   CheckCircle2,
   Clock,
   Plus,
@@ -12,7 +13,7 @@ import { useSubscription } from '@/contexts/SubscriptionContext'
 import { cn } from '@/lib/cn'
 import { formatDateTimeBR } from '@/lib/format'
 import {
-  CONDITION_META,
+  getConditionDisplayLabel,
   getToothName,
   LOWER_LEFT_TEETH,
   LOWER_RIGHT_TEETH,
@@ -58,17 +59,69 @@ const REGION_OPTIONS: OdontogramRegion[] = [
   'whole',
 ]
 
-const CONDITION_OPTIONS: OdontogramCondition[] = [
-  'caries',
-  'endodontics',
-  'lesion',
-  'fracture',
-  'restoration',
-  'prosthesis',
-  'implant',
-  'extraction',
-  'absent',
-  'observation',
+interface QuickConditionPreset {
+  id: string
+  label: string
+  condition: OdontogramCondition
+  preferredRegion?: OdontogramRegion
+}
+
+const CONDITION_PRESETS: QuickConditionPreset[] = [
+  { id: 'caries', label: 'Cárie', condition: 'caries', preferredRegion: 'occlusal' },
+  {
+    id: 'fracture-crown',
+    label: 'Fratura coronária',
+    condition: 'fracture',
+    preferredRegion: 'crown',
+  },
+  {
+    id: 'fracture-root',
+    label: 'Fratura radicular',
+    condition: 'fracture',
+    preferredRegion: 'root',
+  },
+  {
+    id: 'endodontics',
+    label: 'Endodontia (Canal)',
+    condition: 'endodontics',
+    preferredRegion: 'root',
+  },
+  {
+    id: 'lesion',
+    label: 'Lesão Periapical',
+    condition: 'lesion',
+    preferredRegion: 'root',
+  },
+  {
+    id: 'restoration',
+    label: 'Restauração',
+    condition: 'restoration',
+    preferredRegion: 'occlusal',
+  },
+  {
+    id: 'prosthesis',
+    label: 'Prótese / Coroa',
+    condition: 'prosthesis',
+    preferredRegion: 'crown',
+  },
+  {
+    id: 'implant',
+    label: 'Implante',
+    condition: 'implant',
+    preferredRegion: 'root',
+  },
+  {
+    id: 'extraction',
+    label: 'Extração indicada',
+    condition: 'extraction',
+    preferredRegion: 'whole',
+  },
+  {
+    id: 'observation',
+    label: 'Observação Clínica',
+    condition: 'observation',
+    preferredRegion: 'whole',
+  },
 ]
 
 export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
@@ -79,6 +132,7 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
   const [selectedTooth, setSelectedTooth] = useState<number>(11)
   const [selectedRegion, setSelectedRegion] =
     useState<OdontogramRegion>('crown')
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('caries')
   const [selectedCondition, setSelectedCondition] =
     useState<OdontogramCondition>('caries')
   const [selectedStatus, setSelectedStatus] =
@@ -123,8 +177,14 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
   }, [records])
 
   const selectedToothRecords = recordsByTooth.get(selectedTooth) ?? []
+  const selectedToothAbsentRecord = selectedToothRecords.find(
+    (r) => r.condition === 'absent',
+  )
   const plannedCount = records.filter((r) => r.status === 'planned').length
-  const completedCount = records.filter((r) => r.status === 'completed').length
+  const completedCount = records.filter(
+    (r) => r.status === 'completed' && r.condition !== 'absent',
+  ).length
+  const absentCount = records.filter((r) => r.condition === 'absent').length
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -150,7 +210,53 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
       setNotes('')
       setActionError(null)
       setFeedback(
-        `Marcação salva no dente ${selectedTooth} (${REGION_LABELS[selectedRegion]}).`,
+        `Marcação salva no dente ${selectedTooth} (${getConditionDisplayLabel(selectedCondition, selectedRegion)} • ${REGION_LABELS[selectedRegion]}).`,
+      )
+      await queryClient.invalidateQueries({
+        queryKey: ['patient-odontogram', clinic?.id, patientId],
+      })
+    },
+    onError: (err) => {
+      setActionError((err as Error).message)
+    },
+  })
+
+  const toggleAbsentMutation = useMutation({
+    mutationFn: async () => {
+      if (!supabase || !clinic?.id || !user?.id) {
+        throw new Error('Sessão inválida.')
+      }
+      if (selectedToothAbsentRecord) {
+        const { error: delErr } = await supabase
+          .from('patient_odontogram_records')
+          .delete()
+          .eq('id', selectedToothAbsentRecord.id)
+        if (delErr) throw delErr
+        return 'restored'
+      } else {
+        const { error: insErr } = await supabase
+          .from('patient_odontogram_records')
+          .insert({
+            clinic_id: clinic.id,
+            patient_id: patientId,
+            tooth_number: selectedTooth,
+            region: 'whole',
+            condition: 'absent',
+            status: 'completed',
+            notes: 'Dente ausente na arcada.',
+            dentist_id: profile?.id ?? null,
+            created_by: user.id,
+          })
+        if (insErr) throw insErr
+        return 'marked_absent'
+      }
+    },
+    onSuccess: async (action) => {
+      setActionError(null)
+      setFeedback(
+        action === 'marked_absent'
+          ? `Dente ${selectedTooth} marcado como ausente e ocultado da arcada.`
+          : `Dente ${selectedTooth} restaurado na arcada.`,
       )
       await queryClient.invalidateQueries({
         queryKey: ['patient-odontogram', clinic?.id, patientId],
@@ -209,14 +315,21 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
   ) => {
     setSelectedTooth(toothNumber)
     setSelectedRegion(region)
+    if (selectedCondition === 'fracture') {
+      setSelectedPresetId(region === 'root' ? 'fracture-root' : 'fracture-crown')
+    }
     setFeedback(null)
   }
 
-  const handleSelectCondition = (cond: OdontogramCondition) => {
-    setSelectedCondition(cond)
-    // Se estiver em "whole", sugere automaticamente a região anatômica mais comum da condição
-    if (selectedRegion === 'whole') {
-      setSelectedRegion(CONDITION_META[cond].defaultRegion)
+  const handleSelectPreset = (preset: QuickConditionPreset) => {
+    setSelectedPresetId(preset.id)
+    setSelectedCondition(preset.condition)
+    if (preset.id === 'fracture-root') {
+      setSelectedRegion('root')
+    } else if (preset.id === 'fracture-crown') {
+      setSelectedRegion('crown')
+    } else if (selectedRegion === 'whole' && preset.preferredRegion) {
+      setSelectedRegion(preset.preferredRegion)
     }
   }
 
@@ -261,7 +374,7 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
             <div>
               <CardTitle>Odontograma Anatômico — {patientName}</CardTitle>
               <CardDescription>
-                Clique diretamente na <strong>Raiz</strong>, <strong>Coroa</strong> ou nas <strong>5 faces (vista de cima)</strong> de qualquer dente para sinalizar problemas, traumas ou tratamentos realizados.
+                Clique diretamente na <strong>Raiz</strong>, <strong>Coroa</strong> ou nas <strong>5 faces (vista de cima)</strong> de qualquer dente. Use o botão <strong>Marcar dente ausente</strong> para excluir visualmente dentes que faltam.
               </CardDescription>
             </div>
 
@@ -274,6 +387,12 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                 <CheckCircle2 className="h-3 w-3" />
                 {completedCount} realizado(s)
               </Badge>
+              {absentCount > 0 && (
+                <Badge variant="slate">
+                  <Ban className="h-3 w-3" />
+                  {absentCount} ausente(s)
+                </Badge>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -379,24 +498,68 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
             </div>
           )}
 
-          {/* Legenda Rápida */}
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#D5E0DE] pt-4 text-xs text-[#6C7A78]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D64545]" />
-              Problema / A fazer
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" />
-              Fratura / Restauração pendente
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#259688]" />
-              Tratamento já realizado
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#6C7A78]" />
-              Dente ausente / extraído
-            </span>
+          {/* Legenda Visual Ilustrada (Símbolos do Odontograma) */}
+          <div className="mt-4 grid gap-2.5 border-t border-[#D5E0DE] pt-4 sm:grid-cols-2 lg:grid-cols-5">
+            {/* Cárie */}
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E0DE]/80 bg-[#F8FBFA] px-3 py-2">
+              <svg viewBox="0 0 28 28" className="h-6 w-6 shrink-0" aria-hidden="true">
+                <rect x="2" y="2" width="24" height="24" rx="4" fill="#FFF" stroke="#9BB0AC" strokeWidth="1.2" />
+                <polygon points="2,2 10,10 10,18 2,26" fill="#D6454530" stroke="#D64545" strokeWidth="1.8" />
+                <rect x="10" y="10" width="8" height="8" fill="#D6454530" stroke="#D64545" strokeWidth="1.8" />
+              </svg>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#112A34]">Cárie</p>
+                <p className="truncate text-[10px] text-[#6C7A78]">Faces marcadas</p>
+              </div>
+            </div>
+
+            {/* Fratura coronária */}
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E0DE]/80 bg-[#F8FBFA] px-3 py-2">
+              <svg viewBox="0 0 28 28" className="h-6 w-6 shrink-0" aria-hidden="true">
+                <rect x="2" y="2" width="24" height="24" rx="4" fill="#FFF" stroke="#9BB0AC" strokeWidth="1.2" />
+                <polyline points="3,15 8,10 13,17 18,10 25,15" fill="none" stroke="#D64545" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#112A34]">Fratura coronária</p>
+                <p className="truncate text-[10px] text-[#6C7A78]">Trinca na coroa</p>
+              </div>
+            </div>
+
+            {/* Fratura radicular */}
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E0DE]/80 bg-[#F8FBFA] px-3 py-2">
+              <svg viewBox="0 0 28 32" className="h-6 w-6 shrink-0" aria-hidden="true">
+                <rect x="3" y="2" width="22" height="20" rx="4" fill="#FFF" stroke="#9BB0AC" strokeWidth="1.2" />
+                <polyline points="12,23 16,26 11,29 15,31" fill="none" stroke="#D64545" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#112A34]">Fratura radicular</p>
+                <p className="truncate text-[10px] text-[#6C7A78]">Trinca na raiz</p>
+              </div>
+            </div>
+
+            {/* Dente ausente */}
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E0DE]/80 bg-[#F8FBFA] px-3 py-2">
+              <svg viewBox="0 0 28 28" className="h-6 w-6 shrink-0" aria-hidden="true">
+                <rect x="2" y="2" width="24" height="24" rx="4" fill="#F8FBFA" stroke="#9BA9A6" strokeWidth="1.4" strokeDasharray="3 2" />
+                <line x1="7" y1="7" x2="21" y2="21" stroke="#9BA9A6" strokeWidth="1.5" strokeDasharray="2.5 2" />
+                <line x1="21" y1="7" x2="7" y2="21" stroke="#9BA9A6" strokeWidth="1.5" strokeDasharray="2.5 2" />
+              </svg>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#112A34]">Dente ausente</p>
+                <p className="truncate text-[10px] text-[#6C7A78]">O dente não está lá</p>
+              </div>
+            </div>
+
+            {/* Realizado */}
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#D5E0DE]/80 bg-[#EBF3F1]/70 px-3 py-2">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#259688] text-white">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#1E7569]">Já realizado</p>
+                <p className="truncate text-[10px] text-[#6C7A78]">Verde esmeralda</p>
+              </div>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -405,7 +568,7 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#259688]">
                   Dente selecionado
@@ -414,124 +577,166 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                   Dente {selectedTooth} — {getToothName(selectedTooth)}
                 </CardTitle>
               </div>
-              <Badge variant="petrol">{REGION_LABELS[selectedRegion]}</Badge>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="petrol">{REGION_LABELS[selectedRegion]}</Badge>
+                <Button
+                  size="sm"
+                  variant={selectedToothAbsentRecord ? 'primary' : 'outline'}
+                  disabled={
+                    isWriteLocked ||
+                    migrationPending ||
+                    toggleAbsentMutation.isPending
+                  }
+                  onClick={() => toggleAbsentMutation.mutate()}
+                >
+                  {selectedToothAbsentRecord ? (
+                    <>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Restaurar dente
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="h-3.5 w-3.5 text-[#A23B3B]" />
+                      Marcar dente ausente
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           </CardHeader>
 
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Seleção da Região Anatômica */}
-              <div className="space-y-2">
-                <Label>1. Onde está o problema / procedimento?</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {REGION_OPTIONS.map((reg) => (
-                    <button
-                      key={reg}
-                      type="button"
-                      onClick={() => setSelectedRegion(reg)}
-                      className={cn(
-                        'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                        selectedRegion === reg
-                          ? 'border-[#112A34] bg-[#112A34] text-white'
-                          : 'border-[#D5E0DE] bg-white text-[#112A34] hover:bg-[#EBF3F1]',
-                      )}
-                    >
-                      {REGION_LABELS[reg]}
-                    </button>
-                  ))}
-                </div>
+            {selectedToothAbsentRecord ? (
+              <div className="rounded-2xl border border-dashed border-[#D5E0DE] bg-[#F8FBFA] p-6 text-center space-y-3">
+                <p className="text-sm font-bold text-[#112A34]">
+                  Dente {selectedTooth} marcado como ausente na arcada
+                </p>
+                <p className="text-xs text-[#6C7A78]">
+                  Ele aparece oculto na visão anatômica e tracejado com X na vista geométrica. Clique em <strong>Restaurar dente</strong> acima caso queira reexibi-lo.
+                </p>
               </div>
-
-              {/* Seleção da Condição / Trauma */}
-              <div className="space-y-2">
-                <Label>2. Condição, trauma ou procedimento</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {CONDITION_OPTIONS.map((cond) => {
-                    const meta = CONDITION_META[cond]
-                    return (
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {/* Seleção da Região Anatômica */}
+                <div className="space-y-2">
+                  <Label>1. Onde está o problema / procedimento?</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REGION_OPTIONS.map((reg) => (
                       <button
-                        key={cond}
+                        key={reg}
                         type="button"
-                        onClick={() => handleSelectCondition(cond)}
+                        onClick={() => {
+                          setSelectedRegion(reg)
+                          if (selectedCondition === 'fracture') {
+                            setSelectedPresetId(
+                              reg === 'root'
+                                ? 'fracture-root'
+                                : 'fracture-crown',
+                            )
+                          }
+                        }}
                         className={cn(
                           'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                          selectedCondition === cond
+                          selectedRegion === reg
+                            ? 'border-[#112A34] bg-[#112A34] text-white'
+                            : 'border-[#D5E0DE] bg-white text-[#112A34] hover:bg-[#EBF3F1]',
+                        )}
+                      >
+                        {REGION_LABELS[reg]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Seleção da Condição / Trauma */}
+                <div className="space-y-2">
+                  <Label>2. Achado, trauma ou procedimento</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CONDITION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectPreset(preset)}
+                        className={cn(
+                          'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                          selectedPresetId === preset.id
                             ? 'border-[#259688] bg-[#259688] text-white'
                             : 'border-[#D5E0DE] bg-white text-[#112A34] hover:bg-[#EBF3F1]',
                         )}
                       >
-                        {meta.label}
+                        {preset.label}
                       </button>
-                    )
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              {/* Status: A fazer vs Já realizado */}
-              <div className="space-y-2">
-                <Label>3. Situação</Label>
-                <div className="grid grid-cols-2 gap-2.5 max-w-sm">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStatus('planned')}
-                    className={cn(
-                      'flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors cursor-pointer',
-                      selectedStatus === 'planned'
-                        ? 'border-[#C04848] bg-[#FDF0F0] text-[#A23B3B]'
-                        : 'border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1]/60',
-                    )}
-                  >
-                    <Clock className="h-3.5 w-3.5" />
-                    A fazer (Problema)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStatus('completed')}
-                    className={cn(
-                      'flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors cursor-pointer',
-                      selectedStatus === 'completed'
-                        ? 'border-[#259688] bg-[#EBF3F1] text-[#1E7569]'
-                        : 'border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1]/60',
-                    )}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Já realizado
-                  </button>
+                {/* Status: A fazer vs Já realizado */}
+                <div className="space-y-2">
+                  <Label>3. Situação</Label>
+                  <div className="grid grid-cols-2 gap-2.5 max-w-sm">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStatus('planned')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors cursor-pointer',
+                        selectedStatus === 'planned'
+                          ? 'border-[#C04848] bg-[#FDF0F0] text-[#A23B3B]'
+                          : 'border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1]/60',
+                      )}
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      A fazer (Problema)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStatus('completed')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors cursor-pointer',
+                        selectedStatus === 'completed'
+                          ? 'border-[#259688] bg-[#EBF3F1] text-[#1E7569]'
+                          : 'border-[#D5E0DE] bg-white text-[#6C7A78] hover:bg-[#EBF3F1]/60',
+                      )}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Já realizado
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {/* Observações */}
-              <div className="space-y-1.5">
-                <Label htmlFor="odontogram-notes">
-                  4. Observações (o que deverá ser feito ou o que já foi feito)
-                </Label>
-                <Textarea
-                  id="odontogram-notes"
-                  rows={3}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex.: Lesão periapical na raiz mesial, planejar retratamento endodôntico em 2 sessões..."
-                  disabled={isWriteLocked || migrationPending}
-                />
-              </div>
+                {/* Observações */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="odontogram-notes">
+                    4. Observações (o que deverá ser feito ou o que já foi feito)
+                  </Label>
+                  <Textarea
+                    id="odontogram-notes"
+                    rows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Ex.: Fratura radicular na raiz mesial, planejar avaliação endodôntica..."
+                    disabled={isWriteLocked || migrationPending}
+                  />
+                </div>
 
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    isWriteLocked ||
-                    migrationPending ||
-                    createMutation.isPending
-                  }
-                >
-                  <Plus className="h-4 w-4" />
-                  {createMutation.isPending
-                    ? 'Salvando...'
-                    : `Sinalizar no dente ${selectedTooth}`}
-                </Button>
-              </div>
-            </form>
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={
+                      isWriteLocked ||
+                      migrationPending ||
+                      createMutation.isPending
+                    }
+                  >
+                    <Plus className="h-4 w-4" />
+                    {createMutation.isPending
+                      ? 'Salvando...'
+                      : `Sinalizar no dente ${selectedTooth}`}
+                  </Button>
+                </div>
+              </form>
+            )}
           </CardContent>
         </Card>
 
@@ -549,12 +754,15 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
           <CardContent className="space-y-3">
             {selectedToothRecords.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#D5E0DE] bg-[#F8FBFA] p-6 text-center text-xs text-[#6C7A78]">
-                Selecione a região, condição e observação ao lado para sinalizar este dente.
+                Selecione a região, achado e observação ao lado para sinalizar este dente, ou clique em <strong>Marcar dente ausente</strong>.
               </div>
             ) : (
               selectedToothRecords.map((rec) => {
-                const condMeta = CONDITION_META[rec.condition]
                 const stMeta = STATUS_META[rec.status]
+                const condLabel = getConditionDisplayLabel(
+                  rec.condition,
+                  rec.region,
+                )
                 return (
                   <div
                     key={rec.id}
@@ -562,11 +770,19 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant={stMeta.badgeVariant}>
-                          {stMeta.label}
+                        <Badge
+                          variant={
+                            rec.condition === 'absent'
+                              ? 'slate'
+                              : stMeta.badgeVariant
+                          }
+                        >
+                          {rec.condition === 'absent'
+                            ? 'Ausente'
+                            : stMeta.label}
                         </Badge>
                         <span className="text-xs font-bold text-[#112A34]">
-                          {condMeta.label}
+                          {condLabel}
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-[#1E7569]">
@@ -585,26 +801,28 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                         {formatDateTimeBR(rec.created_at)}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={
-                            isWriteLocked || toggleStatusMutation.isPending
-                          }
-                          onClick={() => toggleStatusMutation.mutate(rec)}
-                        >
-                          {rec.status === 'planned' ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5 text-[#259688]" />
-                              Concluir
-                            </>
-                          ) : (
-                            <>
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              Reabrir
-                            </>
-                          )}
-                        </Button>
+                        {rec.condition !== 'absent' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              isWriteLocked || toggleStatusMutation.isPending
+                            }
+                            onClick={() => toggleStatusMutation.mutate(rec)}
+                          >
+                            {rec.status === 'planned' ? (
+                              <>
+                                <CheckCircle2 className="h-3.5 w-3.5 text-[#259688]" />
+                                Concluir
+                              </>
+                            ) : (
+                              <>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Reabrir
+                              </>
+                            )}
+                          </Button>
+                        )}
                         <button
                           type="button"
                           disabled={isWriteLocked || deleteMutation.isPending}
@@ -636,8 +854,11 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
           <CardContent>
             <div className="divide-y divide-[#D5E0DE]">
               {records.map((rec) => {
-                const condMeta = CONDITION_META[rec.condition]
                 const stMeta = STATUS_META[rec.status]
+                const condLabel = getConditionDisplayLabel(
+                  rec.condition,
+                  rec.region,
+                )
                 return (
                   <div
                     key={rec.id}
@@ -654,11 +875,19 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                         >
                           Dente {rec.tooth_number}
                         </button>
-                        <Badge variant={stMeta.badgeVariant}>
-                          {stMeta.label}
+                        <Badge
+                          variant={
+                            rec.condition === 'absent'
+                              ? 'slate'
+                              : stMeta.badgeVariant
+                          }
+                        >
+                          {rec.condition === 'absent'
+                            ? 'Ausente'
+                            : stMeta.label}
                         </Badge>
                         <span className="text-xs font-bold text-[#112A34]">
-                          {condMeta.label}
+                          {condLabel}
                         </span>
                         <span className="text-xs text-[#6C7A78]">
                           • {REGION_LABELS[rec.region]}
@@ -670,18 +899,29 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          isWriteLocked || toggleStatusMutation.isPending
-                        }
-                        onClick={() => toggleStatusMutation.mutate(rec)}
-                      >
-                        {rec.status === 'planned'
-                          ? 'Marcar como feito'
-                          : 'Voltar p/ a fazer'}
-                      </Button>
+                      {rec.condition !== 'absent' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={
+                            isWriteLocked || toggleStatusMutation.isPending
+                          }
+                          onClick={() => toggleStatusMutation.mutate(rec)}
+                        >
+                          {rec.status === 'planned'
+                            ? 'Marcar como feito'
+                            : 'Voltar p/ a fazer'}
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isWriteLocked || deleteMutation.isPending}
+                          onClick={() => deleteMutation.mutate(rec.id)}
+                        >
+                          Restaurar dente
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )

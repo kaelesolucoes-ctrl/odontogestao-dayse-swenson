@@ -23,7 +23,6 @@ function findRegionRecord(
   records: OdontogramRecord[],
   region: OdontogramRegion,
 ): OdontogramRecord | undefined {
-  // Prioriza registros "planned" (a fazer) sobre "completed" para chamar atenção visual
   const matching = records.filter(
     (r) => r.region === region || r.region === 'whole',
   )
@@ -43,21 +42,26 @@ export function OdontogramToothSvg({
     (toothNumber >= 11 && toothNumber <= 18) ||
     (toothNumber >= 41 && toothNumber <= 48)
 
+  const absentRec = records.find((r) => r.condition === 'absent')
+  const isAbsent = Boolean(absentRec)
+
   const rootRec = findRegionRecord(records, 'root')
   const crownRec = findRegionRecord(records, 'crown')
 
   const endoRec = records.find((r) => r.condition === 'endodontics')
   const lesionRec = records.find((r) => r.condition === 'lesion')
-  const fractureRec = records.find((r) => r.condition === 'fracture')
+  const crownFractureRec = records.find(
+    (r) => r.condition === 'fracture' && r.region !== 'root',
+  )
+  const rootFractureRec = records.find(
+    (r) => r.condition === 'fracture' && r.region === 'root',
+  )
   const implantRec = records.find((r) => r.condition === 'implant')
   const prosthesisRec = records.find((r) => r.condition === 'prosthesis')
-  const absentOrExtractRec = records.find(
-    (r) => r.condition === 'absent' || r.condition === 'extraction',
-  )
+  const extractionRec = records.find((r) => r.condition === 'extraction')
+  const cariesRecords = records.filter((r) => r.condition === 'caries')
 
-  const isAbsent = absentOrExtractRec?.condition === 'absent'
-
-  // Formas anatômicas no espaço 44 x 66 (com raiz apontando para CIMA; para arcada inferior espelhamos em Y)
+  // Formas anatômicas no espaço 44 x 66 (raiz para CIMA; arcada inferior espelhada em Y)
   const rootPath =
     kind === 'molar'
       ? 'M11 36 C10 24 8 12 13 6 C16 4 19 14 21 22 C22 12 24 5 26 6 C29 14 31 22 33 10 C35 5 38 14 36 36 Z'
@@ -76,54 +80,67 @@ export function OdontogramToothSvg({
           ? 'M13 36 C12 46 14 55 22 62 C30 55 32 46 31 36 Z'
           : 'M13 36 C12 46 13 57 15 60 L29 60 C31 57 32 46 31 36 Z'
 
-  const rootFill = isAbsent
-    ? '#F1F5F4'
-    : rootRec
-      ? `${getRecordColor(rootRec)}26`
-      : '#FBFDFC'
-  const rootStroke = isAbsent
-    ? '#B7C6C3'
-    : rootRec
-      ? getRecordColor(rootRec)
-      : '#8CA09C'
+  const rootFill = rootRec ? `${getRecordColor(rootRec)}26` : '#EBF3F1'
+  const rootStroke = rootRec ? getRecordColor(rootRec) : '#8CA09C'
 
-  const crownFill = isAbsent
-    ? '#F1F5F4'
-    : prosthesisRec
-      ? `${getRecordColor(prosthesisRec)}28`
-      : crownRec
-        ? `${getRecordColor(crownRec)}26`
-        : '#FFFFFF'
-  const crownStroke = isAbsent
-    ? '#B7C6C3'
-    : prosthesisRec
-      ? getRecordColor(prosthesisRec)
-      : crownRec
-        ? getRecordColor(crownRec)
-        : '#556B67'
+  const crownFill = prosthesisRec
+    ? `${getRecordColor(prosthesisRec)}28`
+    : crownRec
+      ? `${getRecordColor(crownRec)}22`
+      : '#FFFFFF'
+  const crownStroke = prosthesisRec
+    ? getRecordColor(prosthesisRec)
+    : crownRec
+      ? getRecordColor(crownRec)
+      : '#556B67'
 
-  // Faces da vista oclusal (de cima): espelhamento Mesial/Distal conforme quadrante
+  // Faces da vista oclusal (de cima)
   const leftFace: OdontogramRegion = isRightSide ? 'distal' : 'mesial'
   const rightFace: OdontogramRegion = isRightSide ? 'mesial' : 'distal'
   const topFace: OdontogramRegion = upper ? 'vestibular' : 'lingual'
   const bottomFace: OdontogramRegion = upper ? 'lingual' : 'vestibular'
 
+  const faceRecord = (face: OdontogramRegion) => {
+    const matches = records.filter((r) => r.region === face)
+    return matches.find((r) => r.status === 'planned') ?? matches[0]
+  }
+
   const faceFill = (face: OdontogramRegion): string => {
-    const rec = records.find((r) => r.region === face)
+    const rec = faceRecord(face)
     if (!rec) return '#FFFFFF'
-    return `${getRecordColor(rec)}CC`
+    if (rec.condition === 'caries') return `${getRecordColor(rec)}30`
+    return `${getRecordColor(rec)}BB`
   }
 
   const faceStroke = (face: OdontogramRegion): string => {
     if (isSelected && selectedRegion === face) return '#112A34'
-    const rec = records.find((r) => r.region === face)
+    const rec = faceRecord(face)
     return rec ? getRecordColor(rec) : '#9BB0AC'
   }
 
-  const hasPending = records.some((r) => r.status === 'planned')
-  const hasCompleted = records.some((r) => r.status === 'completed')
+  const faceStrokeWidth = (face: OdontogramRegion): number => {
+    const rec = faceRecord(face)
+    if (isSelected && selectedRegion === face) return 2
+    if (rec?.condition === 'caries') return 2
+    return 1.2
+  }
 
-  const anatomySvg = (
+  const hasPending = records.some((r) => r.status === 'planned')
+  const hasCompleted = records.some(
+    (r) => r.status === 'completed' && r.condition !== 'absent',
+  )
+
+  // Dente Ausente: espaço anatômico vazio (clicável para restaurar) + quadrado tracejado com X no geométrico
+  const anatomySvg = isAbsent ? (
+    <button
+      type="button"
+      onClick={() => onSelect(toothNumber, 'whole')}
+      title={`Dente ${toothNumber} ausente — clique para restaurar ou ver detalhes`}
+      className="flex h-[62px] w-[42px] items-center justify-center rounded-lg border border-dashed border-[#D5E0DE] bg-transparent text-[9px] font-medium text-[#6C7A78]/65 transition-colors hover:border-[#259688] hover:text-[#1E7569] cursor-pointer"
+    >
+      Ausente
+    </button>
+  ) : (
     <svg
       viewBox="0 0 44 66"
       className="h-[62px] w-[42px] overflow-visible"
@@ -155,6 +172,58 @@ export function OdontogramToothSvg({
         >
           <title>Dente {toothNumber} — Coroa</title>
         </path>
+
+        {/* Ilustração anatômica de Cárie nas regiões marcadas da coroa */}
+        {cariesRecords.map((c) => {
+          const color = getRecordColor(c)
+          if (c.region === 'occlusal' || c.region === 'crown' || c.region === 'whole') {
+            return (
+              <ellipse
+                key={c.id}
+                cx="22"
+                cy="57"
+                rx="6.5"
+                ry="3"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          if (c.region === leftFace) {
+            return (
+              <circle
+                key={c.id}
+                cx="12"
+                cy="49"
+                r="3.2"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          if (c.region === rightFace) {
+            return (
+              <circle
+                key={c.id}
+                cx="32"
+                cy="49"
+                r="3.2"
+                fill={color}
+                pointerEvents="none"
+              />
+            )
+          }
+          return (
+            <circle
+              key={c.id}
+              cx="22"
+              cy="47"
+              r="3.2"
+              fill={color}
+              pointerEvents="none"
+            />
+          )
+        })}
 
         {/* Ilustração: Endodontia (linhas de canal na raiz) */}
         {endoRec && (
@@ -203,23 +272,36 @@ export function OdontogramToothSvg({
           </g>
         )}
 
-        {/* Ilustração: Fratura / Trauma na coroa */}
-        {fractureRec && (
+        {/* Ilustração: Fratura Coronária (trinca vermelha na coroa) */}
+        {crownFractureRec && (
           <polyline
-            points="15,41 21,47 18,52 27,59"
+            points="17,40 23,46 19,51 26,58"
             fill="none"
-            stroke={getRecordColor(fractureRec)}
-            strokeWidth="2.1"
+            stroke={getRecordColor(crownFractureRec)}
+            strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
             pointerEvents="none"
           />
         )}
 
-        {/* Ilustração: Extração indicada / Ausente (X sobre o dente) */}
-        {absentOrExtractRec && (
+        {/* Ilustração: Fratura Radicular (trinca vermelha na raiz, abaixo da gengiva) */}
+        {rootFractureRec && (
+          <polyline
+            points="13,25 18,22 20,27 25,24"
+            fill="none"
+            stroke={getRecordColor(rootFractureRec)}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            pointerEvents="none"
+          />
+        )}
+
+        {/* Ilustração: Extração indicada (X vermelho sobre o dente) */}
+        {extractionRec && (
           <g
-            stroke={getRecordColor(absentOrExtractRec)}
+            stroke={getRecordColor(extractionRec)}
             strokeWidth="2.2"
             strokeLinecap="round"
             pointerEvents="none"
@@ -232,72 +314,148 @@ export function OdontogramToothSvg({
     </svg>
   )
 
-  const occlusalSvg = (
+  const occlusalSvg = isAbsent ? (
     <svg
       viewBox="0 0 36 36"
-      className="h-8 w-8"
-      aria-label={`Dente ${toothNumber} vista oclusal`}
+      className="h-8 w-8 cursor-pointer"
+      aria-label={`Dente ${toothNumber} ausente`}
+      onClick={() => onSelect(toothNumber, 'whole')}
     >
-      {/* Topo */}
-      <polygon
-        points="2,2 34,2 25,11 11,11"
-        fill={faceFill(topFace)}
-        stroke={faceStroke(topFace)}
-        strokeWidth="1.2"
-        className="cursor-pointer hover:opacity-80"
-        onClick={() => onSelect(toothNumber, topFace)}
-      >
-        <title>Dente {toothNumber} — {topFace}</title>
-      </polygon>
-      {/* Base */}
-      <polygon
-        points="11,25 25,25 34,34 2,34"
-        fill={faceFill(bottomFace)}
-        stroke={faceStroke(bottomFace)}
-        strokeWidth="1.2"
-        className="cursor-pointer hover:opacity-80"
-        onClick={() => onSelect(toothNumber, bottomFace)}
-      >
-        <title>Dente {toothNumber} — {bottomFace}</title>
-      </polygon>
-      {/* Esquerda */}
-      <polygon
-        points="2,2 11,11 11,25 2,34"
-        fill={faceFill(leftFace)}
-        stroke={faceStroke(leftFace)}
-        strokeWidth="1.2"
-        className="cursor-pointer hover:opacity-80"
-        onClick={() => onSelect(toothNumber, leftFace)}
-      >
-        <title>Dente {toothNumber} — {leftFace}</title>
-      </polygon>
-      {/* Direita */}
-      <polygon
-        points="25,11 34,2 34,34 25,25"
-        fill={faceFill(rightFace)}
-        stroke={faceStroke(rightFace)}
-        strokeWidth="1.2"
-        className="cursor-pointer hover:opacity-80"
-        onClick={() => onSelect(toothNumber, rightFace)}
-      >
-        <title>Dente {toothNumber} — {rightFace}</title>
-      </polygon>
-      {/* Centro (Oclusal / Incisal) */}
       <rect
-        x="11"
-        y="11"
-        width="14"
-        height="14"
-        rx="2"
-        fill={faceFill('occlusal')}
-        stroke={faceStroke('occlusal')}
-        strokeWidth="1.2"
-        className="cursor-pointer hover:opacity-80"
-        onClick={() => onSelect(toothNumber, 'occlusal')}
-      >
-        <title>Dente {toothNumber} — Oclusal / Incisal</title>
-      </rect>
+        x="3"
+        y="3"
+        width="30"
+        height="30"
+        rx="6"
+        fill="#F8FBFA"
+        stroke="#B4C2BF"
+        strokeWidth="1.4"
+        strokeDasharray="3.5 2.5"
+      />
+      <line
+        x1="8"
+        y1="8"
+        x2="28"
+        y2="28"
+        stroke="#9BA9A6"
+        strokeWidth="1.5"
+        strokeDasharray="3 2"
+        strokeLinecap="round"
+      />
+      <line
+        x1="28"
+        y1="8"
+        x2="8"
+        y2="28"
+        stroke="#9BA9A6"
+        strokeWidth="1.5"
+        strokeDasharray="3 2"
+        strokeLinecap="round"
+      />
     </svg>
+  ) : (
+    <div className="relative flex flex-col items-center">
+      {/* Indicador geométrico de Fratura Radicular (ziguezague na borda da raiz) */}
+      {rootFractureRec && upper && (
+        <svg viewBox="0 0 16 10" className="-mb-1 h-2.5 w-4" aria-hidden="true">
+          <polyline
+            points="6,9 10,6 5,3 9,1"
+            fill="none"
+            stroke={getRecordColor(rootFractureRec)}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+
+      <svg
+        viewBox="0 0 36 36"
+        className="h-8 w-8"
+        aria-label={`Dente ${toothNumber} vista oclusal`}
+      >
+        <polygon
+          points="2,2 34,2 25,11 11,11"
+          fill={faceFill(topFace)}
+          stroke={faceStroke(topFace)}
+          strokeWidth={faceStrokeWidth(topFace)}
+          className="cursor-pointer hover:opacity-80"
+          onClick={() => onSelect(toothNumber, topFace)}
+        >
+          <title>Dente {toothNumber} — {topFace}</title>
+        </polygon>
+        <polygon
+          points="11,25 25,25 34,34 2,34"
+          fill={faceFill(bottomFace)}
+          stroke={faceStroke(bottomFace)}
+          strokeWidth={faceStrokeWidth(bottomFace)}
+          className="cursor-pointer hover:opacity-80"
+          onClick={() => onSelect(toothNumber, bottomFace)}
+        >
+          <title>Dente {toothNumber} — {bottomFace}</title>
+        </polygon>
+        <polygon
+          points="2,2 11,11 11,25 2,34"
+          fill={faceFill(leftFace)}
+          stroke={faceStroke(leftFace)}
+          strokeWidth={faceStrokeWidth(leftFace)}
+          className="cursor-pointer hover:opacity-80"
+          onClick={() => onSelect(toothNumber, leftFace)}
+        >
+          <title>Dente {toothNumber} — {leftFace}</title>
+        </polygon>
+        <polygon
+          points="25,11 34,2 34,34 25,25"
+          fill={faceFill(rightFace)}
+          stroke={faceStroke(rightFace)}
+          strokeWidth={faceStrokeWidth(rightFace)}
+          className="cursor-pointer hover:opacity-80"
+          onClick={() => onSelect(toothNumber, rightFace)}
+        >
+          <title>Dente {toothNumber} — {rightFace}</title>
+        </polygon>
+        <rect
+          x="11"
+          y="11"
+          width="14"
+          height="14"
+          rx="2"
+          fill={faceFill('occlusal')}
+          stroke={faceStroke('occlusal')}
+          strokeWidth={faceStrokeWidth('occlusal')}
+          className="cursor-pointer hover:opacity-80"
+          onClick={() => onSelect(toothNumber, 'occlusal')}
+        >
+          <title>Dente {toothNumber} — Oclusal / Incisal</title>
+        </rect>
+
+        {/* Indicador geométrico de Fratura Coronária (ziguezague vermelho horizontal) */}
+        {crownFractureRec && (
+          <polyline
+            points="3,19 9,14 14,21 20,14 26,21 33,16"
+            fill="none"
+            stroke={getRecordColor(crownFractureRec)}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            pointerEvents="none"
+          />
+        )}
+      </svg>
+
+      {rootFractureRec && !upper && (
+        <svg viewBox="0 0 16 10" className="-mt-1 h-2.5 w-4" aria-hidden="true">
+          <polyline
+            points="6,1 10,4 5,7 9,9"
+            fill="none"
+            stroke={getRecordColor(rootFractureRec)}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </div>
   )
 
   return (
@@ -314,7 +472,10 @@ export function OdontogramToothSvg({
           <button
             type="button"
             onClick={() => onSelect(toothNumber, 'whole')}
-            className="flex items-center gap-1 text-[11px] font-bold tabular-nums text-[#112A34] cursor-pointer"
+            className={cn(
+              'flex items-center gap-1 text-[11px] font-bold tabular-nums cursor-pointer',
+              isAbsent ? 'text-[#6C7A78] line-through' : 'text-[#112A34]',
+            )}
           >
             {toothNumber}
             {hasPending && (
@@ -334,7 +495,10 @@ export function OdontogramToothSvg({
           <button
             type="button"
             onClick={() => onSelect(toothNumber, 'whole')}
-            className="flex items-center gap-1 text-[11px] font-bold tabular-nums text-[#112A34] cursor-pointer"
+            className={cn(
+              'flex items-center gap-1 text-[11px] font-bold tabular-nums cursor-pointer',
+              isAbsent ? 'text-[#6C7A78] line-through' : 'text-[#112A34]',
+            )}
           >
             {toothNumber}
             {hasPending && (

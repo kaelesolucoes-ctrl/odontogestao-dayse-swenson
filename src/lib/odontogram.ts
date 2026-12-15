@@ -93,7 +93,7 @@ export const CONDITION_META: Record<
     label: 'Fratura / Trauma',
     shortLabel: 'Fratura',
     defaultRegion: 'crown',
-    plannedColor: '#D97706',
+    plannedColor: '#D64545',
     completedColor: '#259688',
   },
   restoration: {
@@ -146,4 +146,14 @@ export const STATUS_META: Record<
 > = {
   planned: { label: 'A fazer', badgeVariant: 'rose' },
   completed: { label: 'Já realizado', badgeVariant: 'teal' },
+}
+
+export function getConditionDisplayLabel(
+  condition: OdontogramCondition,
+  region: OdontogramRegion,
+): string {
+  if (condition === 'fracture') {
+    return region === 'root' ? 'Fratura radicular' : 'Fratura coronária'
+  }
+  return CONDITION_META[condition].label
 }
