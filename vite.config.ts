@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['pwa-icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'OdontoGestão — Consultório Odontológico',
-        short_name: 'OdontoGestão',
-        description: 'Sistema de gestão para consultório odontológico',
+        name: 'Dra. Dayse Swenson — Consultório Odontológico',
+        short_name: 'Dra. Dayse Swenson',
+        description: 'Sistema de gestão do consultório odontológico Dra. Dayse Swenson',
         theme_color: '#1E7569',
         background_color: '#EBF3F1',
         display: 'standalone',

@@ -53,7 +53,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         with:
           tagName: v__VERSION__
-          releaseName: 'OdontoGestão v__VERSION__'
+          releaseName: 'Dra. Dayse Swenson v__VERSION__'
           releaseBody: 'Instaladores Windows (.exe/.msi), macOS (.dmg) e manifesto de atualização automática (latest.json).'
           releaseDraft: true
           prerelease: false

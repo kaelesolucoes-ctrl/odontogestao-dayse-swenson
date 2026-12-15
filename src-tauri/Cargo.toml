@@ -1,7 +1,7 @@
 [package]
 name = "odontogestao"
-version = "0.1.0"
-description = "Sistema de gestao para consultorio odontologico"
+version = "0.1.1"
+description = "Dra. Dayse Swenson - Consultorio Odontologico"
 authors = ["Kaele Solucoes"]
 edition = "2021"
 

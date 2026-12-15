@@ -5,7 +5,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Stethoscope,
   Wifi,
   WifiOff,
   X,
@@ -107,15 +106,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {!sidebarCollapsed && (
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#259688] text-white shadow-xs">
-                <Stethoscope className="h-5 w-5" />
-              </div>
+              <img
+                src="/pwa-icon.svg"
+                alt="Dra. Dayse Swenson"
+                className="h-10 w-10 shrink-0 rounded-2xl shadow-xs"
+              />
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold tracking-tight text-[#112A34]">
-                  OdontoGestão
+                  Dra. Dayse Swenson
                 </p>
-                <p className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#6C7A78]">
-                  {clinic?.name ?? 'Consultório'}
+                <p className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-[#1E7569]">
+                  {clinic?.name ?? 'Endodontista'}
                 </p>
               </div>
             </div>
@@ -260,12 +261,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Topbar Mobile */}
       <header className="sticky top-0 z-30 flex h-15 items-center justify-between border-b border-[#D5E0DE] bg-white/95 px-4 backdrop-blur-md md:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sage-600 text-white">
-            <Stethoscope className="h-4 w-4" />
-          </div>
+          <img
+            src="/pwa-icon.svg"
+            alt="Dra. Dayse Swenson"
+            className="h-8 w-8 shrink-0 rounded-xl"
+          />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">
-              {clinic?.name ?? 'OdontoGestão'}
+            <p className="truncate text-sm font-bold text-[#112A34]">
+              Dra. Dayse Swenson
             </p>
           </div>
         </div>
