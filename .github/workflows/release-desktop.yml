@@ -43,6 +43,7 @@ jobs:
         with:
           owner: kaelesolucoes-ctrl
           repo: odontogestao-releases
+          releaseCommitish: main
           tagName: v__VERSION__
           releaseName: 'Dra. Dayse Swenson v__VERSION__'
           releaseBody: 'Atualização automática e instalador Windows (.exe e .msi) do sistema Dra. Dayse Swenson.'
