@@ -15,6 +15,7 @@ import { cn } from '@/lib/cn'
 import { getNavItemsForRole, ROLE_LABELS } from '@/lib/roles'
 import { OfflineSyncBanner } from '@/components/offline/OfflineSyncBanner'
 import { SubscriptionBanner } from '@/components/licensing/SubscriptionBanner'
+import { ClinicAiDrawer } from '@/components/ai/ClinicAiDrawer'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 
@@ -402,6 +403,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           )
         })}
       </nav>
+
+      <ClinicAiDrawer />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Activity,
   AlertTriangle,
   Archive,
   ArchiveRestore,
@@ -25,6 +26,7 @@ import type {
 } from '@/types/database'
 import { AnamnesisTab } from '@/components/patients/AnamnesisTab'
 import { ClinicalNotesTab } from '@/components/patients/ClinicalNotesTab'
+import { OdontogramTab } from '@/components/patients/OdontogramTab'
 import { PatientAppointmentsTab } from '@/components/patients/PatientAppointmentsTab'
 import { PatientDebtsTab } from '@/components/patients/PatientDebtsTab'
 import {
@@ -44,7 +46,13 @@ import {
 import { NoticeBanner } from '@/components/ui/NoticeBanner'
 import { SegmentedTabs, type SegmentedTabItem } from '@/components/ui/SegmentedTabs'
 
-type DetailTab = 'dados' | 'consultas' | 'anamnese' | 'evolucao' | 'debitos'
+type DetailTab =
+  | 'dados'
+  | 'consultas'
+  | 'odontograma'
+  | 'anamnese'
+  | 'evolucao'
+  | 'debitos'
 
 export function PatientDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -215,6 +223,7 @@ export function PatientDetailPage() {
     { id: 'consultas', label: 'Consultas', icon: CalendarDays },
     ...(canAccessClinical
       ? ([
+          { id: 'odontograma', label: 'Odontograma', icon: Activity },
           { id: 'anamnese', label: 'Anamnese', icon: ClipboardList },
           { id: 'evolucao', label: 'Evolução Clínica', icon: FileText },
         ] as SegmentedTabItem<DetailTab>[])
@@ -404,6 +413,13 @@ export function PatientDetailPage() {
 
       {activeTab === 'consultas' && (
         <PatientAppointmentsTab patientId={patient.id} />
+      )}
+
+      {activeTab === 'odontograma' && canAccessClinical && (
+        <OdontogramTab
+          patientId={patient.id}
+          patientName={patient.full_name}
+        />
       )}
 
       {activeTab === 'anamnese' && canAccessClinical && clinic && profile && (

@@ -225,3 +225,42 @@ export interface ClinicSubscription {
   created_at: string
   updated_at: string
 }
+
+export type OdontogramRegion =
+  | 'root'
+  | 'crown'
+  | 'occlusal'
+  | 'mesial'
+  | 'distal'
+  | 'vestibular'
+  | 'lingual'
+  | 'whole'
+
+export type OdontogramCondition =
+  | 'caries'
+  | 'restoration'
+  | 'endodontics'
+  | 'fracture'
+  | 'lesion'
+  | 'extraction'
+  | 'implant'
+  | 'prosthesis'
+  | 'absent'
+  | 'observation'
+
+export type OdontogramStatus = 'planned' | 'completed'
+
+export interface OdontogramRecord {
+  id: string
+  clinic_id: string
+  patient_id: string
+  tooth_number: number
+  region: OdontogramRegion
+  condition: OdontogramCondition
+  status: OdontogramStatus
+  notes: string | null
+  dentist_id: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+}
