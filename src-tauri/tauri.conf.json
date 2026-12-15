@@ -43,7 +43,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5NjM2N0FENEJBOUEwREMKUldUY29LbExyV2RqR1JzL3lYdVN5clpaY0lZaGttVXFRVzhuUXRmVVQrVnFEcS9laDNPcWl4dWwK",
       "endpoints": [
         "https://github.com/kaelesolucoes-ctrl/odontogestao-dayse-swenson/releases/latest/download/latest.json"
       ]
