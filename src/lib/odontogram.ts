@@ -100,15 +100,15 @@ export const CONDITION_META: Record<
     label: 'Restauração',
     shortLabel: 'Restaur.',
     defaultRegion: 'occlusal',
-    plannedColor: '#D97706',
-    completedColor: '#259688',
+    plannedColor: '#D64545',
+    completedColor: '#2563EB',
   },
   prosthesis: {
     label: 'Prótese / Coroa Protética',
     shortLabel: 'Prótese',
     defaultRegion: 'crown',
     plannedColor: '#7C3AED',
-    completedColor: '#1E7569',
+    completedColor: '#2563EB',
   },
   implant: {
     label: 'Implante',
