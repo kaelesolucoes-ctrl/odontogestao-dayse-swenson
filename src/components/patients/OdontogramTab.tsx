@@ -1,8 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, CheckCircle2, Clock } from 'lucide-react'
+import { Ban, CheckCircle2, Clock, Sparkles, Wand2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useOfflineSync } from '@/contexts/OfflineSyncContext'
 import { useSubscription } from '@/contexts/SubscriptionContext'
+import {
+  applyAiProposedActions,
+  askClinicAi,
+  type AiProposedAction,
+} from '@/lib/aiAssistant'
 import {
   getConditionDisplayLabel,
   LOWER_LEFT_TEETH,
@@ -31,6 +37,7 @@ import {
   CardTitle,
 } from '@/components/ui/Card'
 import { NoticeBanner } from '@/components/ui/NoticeBanner'
+import { Textarea } from '@/components/ui/Textarea'
 
 interface OdontogramTabProps {
   patientId: string
@@ -39,6 +46,7 @@ interface OdontogramTabProps {
 
 export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
   const { clinic, profile, user } = useAuth()
+  const { isOnline } = useOfflineSync()
   const { isWriteLocked } = useSubscription()
   const queryClient = useQueryClient()
 
@@ -47,6 +55,14 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
     useState<OdontogramRegion>('crown')
   const [feedback, setFeedback] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  // Estado do campo de Autonomia por IA no Odontograma
+  const [aiInput, setAiInput] = useState('')
+  const [aiAnalyzing, setAiAnalyzing] = useState(false)
+  const [aiReply, setAiReply] = useState<string | null>(null)
+  const [aiProposed, setAiProposed] = useState<AiProposedAction[]>([])
+  const [aiSelectedIdx, setAiSelectedIdx] = useState<number[]>([])
+  const [aiApplying, setAiApplying] = useState(false)
 
   const {
     data: records = [],
@@ -229,8 +245,240 @@ export function OdontogramTab({ patientId, patientName }: OdontogramTabProps) {
     setFeedback(null)
   }
 
+  const handleAnalyzeWithAi = async (e: FormEvent) => {
+    e.preventDefault()
+    const prompt = aiInput.trim()
+    if (!prompt || !isOnline || aiAnalyzing) return
+    setActionError(null)
+    setAiReply(null)
+    setAiProposed([])
+    setAiSelectedIdx([])
+    setAiAnalyzing(true)
+    try {
+      const { reply, proposedActions, error: aiErr } = await askClinicAi({
+        messages: [
+          {
+            role: 'user',
+            content: `Analise o relato clínico abaixo e proponha as marcações exatas no odontograma (e evolução clínica se solicitada):\n\n${prompt}`,
+          },
+        ],
+        patientId,
+        currentPath: `/pacientes/${patientId}`,
+        mode: 'odontogram_autonomy',
+      })
+      if (aiErr) {
+        setActionError(aiErr)
+        return
+      }
+      setAiReply(reply ?? null)
+      const list = proposedActions ?? []
+      setAiProposed(list)
+      setAiSelectedIdx(list.map((_, i) => i))
+    } finally {
+      setAiAnalyzing(false)
+    }
+  }
+
+  const handleToggleAiAction = (idx: number) => {
+    setAiSelectedIdx((prev) =>
+      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx],
+    )
+  }
+
+  const handleApplyAiActions = async () => {
+    if (!clinic?.id || !user?.id || isWriteLocked) return
+    const chosen = aiProposed.filter((_, idx) => aiSelectedIdx.includes(idx))
+    if (chosen.length === 0) return
+
+    setActionError(null)
+    setAiApplying(true)
+    try {
+      const result = await applyAiProposedActions({
+        actions: chosen,
+        clinicId: clinic.id,
+        patientId,
+        userId: user.id,
+        dentistId: profile?.id ?? null,
+      })
+      setAiInput('')
+      setAiReply(null)
+      setAiProposed([])
+      setAiSelectedIdx([])
+      const parts: string[] = []
+      if (result.odontogramCount > 0) {
+        parts.push(`${result.odontogramCount} marcação(ões) no odontograma`)
+      }
+      if (result.clinicalNoteCount > 0) {
+        parts.push(`${result.clinicalNoteCount} evolução(ões) clínica(s)`)
+      }
+      setFeedback(`Autonomia IA aplicada: ${parts.join(' e ')}!`)
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['patient-odontogram', clinic.id, patientId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['clinical-notes', clinic.id, patientId],
+        }),
+      ])
+    } catch (err) {
+      setActionError((err as Error).message)
+    } finally {
+      setAiApplying(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
+      {/* Campo de Autonomia por IA (Descreva e marque o Odontograma automaticamente) */}
+      <Card className="border-[#259688]/35 bg-gradient-to-br from-white via-white to-[#EBF3F1]/60">
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#112A34] text-white">
+                <Sparkles className="h-4 w-4 text-[#259688]" />
+              </span>
+              <div>
+                <CardTitle>Autonomia IA — Preencher Odontograma por Texto</CardTitle>
+                <CardDescription>
+                  Descreva os procedimentos ou achados em linguagem natural e a IA prepara todas as marcações nos dentes para você confirmar em 1 clique.
+                </CardDescription>
+              </div>
+            </div>
+            <Badge variant="teal">Revisão humana antes de salvar</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <form onSubmit={(e) => void handleAnalyzeWithAi(e)} className="space-y-3">
+            <Textarea
+              rows={2}
+              value={aiInput}
+              onChange={(e) => setAiInput(e.target.value)}
+              disabled={!isOnline || isWriteLocked || migrationPending || aiAnalyzing}
+              placeholder="Ex.: Cárie mesial e oclusal no dente 16, fratura coronária no 11, canal a fazer no 26 por lesão periapical, dente 38 ausente e restauração MOD em resina A2 já feita no 36."
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[#6C7A78]">
+                {isOnline
+                  ? 'A IA identifica automaticamente os dentes (FDI), faces, fraturas, restaurações, ausências e evoluções.'
+                  : 'Conecte-se à internet para usar a Autonomia por IA.'}
+              </span>
+              <Button
+                type="submit"
+                size="sm"
+                variant="petrol"
+                disabled={
+                  !isOnline ||
+                  isWriteLocked ||
+                  migrationPending ||
+                  aiAnalyzing ||
+                  aiInput.trim().length < 4
+                }
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                {aiAnalyzing ? 'Analisando com IA...' : 'Analisar e marcar com IA'}
+              </Button>
+            </div>
+          </form>
+
+          {(aiReply || aiProposed.length > 0) && (
+            <div className="rounded-2xl border border-[#259688]/35 bg-[#EBF3F1]/75 p-4 space-y-3">
+              {aiReply && (
+                <p className="text-xs leading-relaxed text-[#112A34] whitespace-pre-wrap">
+                  {aiReply}
+                </p>
+              )}
+
+              {aiProposed.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#1E7569]">
+                    Marcações identificadas ({aiSelectedIdx.length} de {aiProposed.length} selecionadas)
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {aiProposed.map((act, idx) => {
+                      const checked = aiSelectedIdx.includes(idx)
+                      return (
+                        <label
+                          key={idx}
+                          className="flex items-start gap-2.5 rounded-xl border border-[#D5E0DE] bg-white p-2.5 text-xs cursor-pointer hover:border-[#259688]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleAiAction(idx)}
+                            className="mt-0.5 h-4 w-4 accent-[#259688] cursor-pointer"
+                          />
+                          <div className="min-w-0">
+                            {act.type === 'odontogram_mark' ? (
+                              <>
+                                <p className="font-bold text-[#112A34]">
+                                  Dente {act.toothNumber} •{' '}
+                                  {getConditionDisplayLabel(
+                                    act.condition,
+                                    act.regions[0] ?? 'whole',
+                                  )}
+                                </p>
+                                <p className="text-[11px] text-[#1E7569]">
+                                  {act.regions.map((r) => REGION_LABELS[r]).join(' + ')} •{' '}
+                                  {act.condition === 'absent'
+                                    ? 'Ausente'
+                                    : STATUS_META[act.status].label}
+                                </p>
+                                {act.notes && (
+                                  <p className="mt-0.5 text-[11px] text-[#6C7A78]">
+                                    {act.notes}
+                                  </p>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <p className="font-bold text-[#112A34]">
+                                  Evolução Clínica: {act.procedureTitle}
+                                </p>
+                                <p className="text-[11px] text-[#6C7A78]">
+                                  {act.description}
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setAiReply(null)
+                        setAiProposed([])
+                        setAiSelectedIdx([])
+                      }}
+                    >
+                      Descartar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={
+                        isWriteLocked ||
+                        aiApplying ||
+                        aiSelectedIdx.length === 0
+                      }
+                      onClick={() => void handleApplyAiActions()}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {aiApplying
+                        ? 'Aplicando...'
+                        : `Aplicar ${aiSelectedIdx.length} item(ns) no Odontograma`}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
       {migrationPending && (
         <NoticeBanner
           tone="warning"

@@ -1,18 +1,32 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
+  CheckCircle2,
   Copy,
   Send,
   Sparkles,
   Trash2,
   UserRound,
+  Wand2,
   WifiOff,
   X,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOfflineSync } from '@/contexts/OfflineSyncContext'
-import { askClinicAi, type AiChatMessage } from '@/lib/aiAssistant'
+import { useSubscription } from '@/contexts/SubscriptionContext'
+import {
+  applyAiProposedActions,
+  askClinicAi,
+  type AiChatMessage,
+  type AiProposedAction,
+} from '@/lib/aiAssistant'
+import {
+  getConditionDisplayLabel,
+  REGION_LABELS,
+  STATUS_META,
+} from '@/lib/odontogram'
 import { ROLE_LABELS } from '@/lib/roles'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -23,15 +37,34 @@ function extractPatientId(pathname: string): string | null {
   return match ? match[1] : null
 }
 
+function summarizeAction(action: AiProposedAction): string {
+  if (action.type === 'odontogram_mark') {
+    const condLabel = getConditionDisplayLabel(
+      action.condition,
+      action.regions[0] ?? 'whole',
+    )
+    const regionsLabel = action.regions.map((r) => REGION_LABELS[r]).join(' + ')
+    const statusLabel =
+      action.condition === 'absent'
+        ? 'Ausente'
+        : STATUS_META[action.status].label
+    return `Dente ${action.toothNumber} • ${condLabel} (${regionsLabel}) — ${statusLabel}`
+  }
+  return `Evolução: ${action.procedureTitle}${action.toothRegion ? ` (${action.toothRegion})` : ''}`
+}
+
 export function ClinicAiDrawer() {
-  const { profile } = useAuth()
+  const { profile, clinic, user } = useAuth()
   const { isOnline } = useOfflineSync()
+  const { isWriteLocked } = useSubscription()
   const location = useLocation()
+  const queryClient = useQueryClient()
 
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<AiChatMessage[]>([])
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const [applyingMsgId, setApplyingMsgId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
@@ -54,10 +87,10 @@ export function ClinicAiDrawer() {
   if (patientId) {
     if (profile.role === 'admin' || profile.role === 'dentist') {
       quickPrompts.push(
-        'Resuma o histórico deste paciente destacando alergias, medicamentos e últimas evoluções.',
+        'Resuma o histórico deste paciente destacando alergias, medicamentos e odontograma atual.',
       )
       quickPrompts.push(
-        'Ajude a redigir um rascunho de evolução clínica para o atendimento de hoje deste paciente.',
+        'Marcar no odontograma: cárie mesial e oclusal no dente 16, canal a fazer no 26 e dente 38 ausente.',
       )
     }
     if (profile.role === 'admin' || profile.role === 'receptionist') {
@@ -99,7 +132,11 @@ export function ClinicAiDrawer() {
     setIsSending(true)
 
     try {
-      const { reply, error: apiErr } = await askClinicAi({
+      const {
+        reply,
+        proposedActions,
+        error: apiErr,
+      } = await askClinicAi({
         messages: nextHistory.map((m) => ({
           role: m.role,
           content: m.content,
@@ -118,10 +155,56 @@ export function ClinicAiDrawer() {
         role: 'assistant',
         content: reply,
         createdAt: new Date().toISOString(),
+        proposedActions:
+          proposedActions && proposedActions.length > 0
+            ? proposedActions
+            : undefined,
       }
       setMessages((prev) => [...prev, assistantMsg])
     } finally {
       setIsSending(false)
+    }
+  }
+
+  const handleApplyActions = async (msg: AiChatMessage) => {
+    if (
+      !msg.proposedActions ||
+      msg.proposedActions.length === 0 ||
+      !clinic?.id ||
+      !patientId ||
+      !user?.id ||
+      isWriteLocked
+    ) {
+      return
+    }
+
+    setError(null)
+    setApplyingMsgId(msg.id)
+    try {
+      await applyAiProposedActions({
+        actions: msg.proposedActions,
+        clinicId: clinic.id,
+        patientId,
+        userId: user.id,
+        dentistId: profile.id,
+      })
+
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, applied: true } : m)),
+      )
+
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['patient-odontogram', clinic.id, patientId],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['clinical-notes', clinic.id, patientId],
+        }),
+      ])
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setApplyingMsgId(null)
     }
   }
 
@@ -233,7 +316,7 @@ export function ClinicAiDrawer() {
                       Olá, {profile.full_name}!
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#1E7569]/90">
-                      Posso resumir fichas de pacientes, ajudar a redigir evoluções clínicas, tirar dúvidas da agenda, estoque ou financeiro — sempre respeitando as permissões do seu cargo.
+                      Descreva procedimentos ou achados com a ficha de um paciente aberta e eu preparo automaticamente as marcações no <strong>Odontograma</strong> e na <strong>Evolução Clínica</strong> para você aplicar em 1 clique.
                     </p>
                   </div>
 
@@ -271,12 +354,75 @@ export function ClinicAiDrawer() {
                     className={
                       msg.role === 'user'
                         ? 'max-w-[85%] rounded-2xl rounded-br-md bg-[#112A34] px-4 py-2.5 text-sm text-white'
-                        : 'max-w-[92%] rounded-2xl rounded-bl-md border border-[#D5E0DE] bg-white px-4 py-3 text-sm text-[#112A34] shadow-xs space-y-2'
+                        : 'max-w-[94%] rounded-2xl rounded-bl-md border border-[#D5E0DE] bg-white px-4 py-3 text-sm text-[#112A34] shadow-xs space-y-3'
                     }
                   >
                     <p className="whitespace-pre-wrap leading-relaxed">
                       {msg.content}
                     </p>
+
+                    {/* Cartão de Ações Propostas (Autonomia IA) */}
+                    {msg.role === 'assistant' &&
+                      msg.proposedActions &&
+                      msg.proposedActions.length > 0 && (
+                        <div className="rounded-xl border border-[#259688]/35 bg-[#EBF3F1]/75 p-3 space-y-2.5">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E7569]">
+                            <Wand2 className="h-3.5 w-3.5" />
+                            <span>
+                              Ações prontas para aplicar (
+                              {msg.proposedActions.length})
+                            </span>
+                          </div>
+
+                          <ul className="space-y-1.5">
+                            {msg.proposedActions.map((act, idx) => (
+                              <li
+                                key={idx}
+                                className="rounded-lg border border-[#D5E0DE] bg-white px-2.5 py-1.5 text-xs text-[#112A34]"
+                              >
+                                <p className="font-bold">
+                                  {summarizeAction(act)}
+                                </p>
+                                {act.type === 'odontogram_mark' &&
+                                  act.notes && (
+                                    <p className="mt-0.5 text-[11px] text-[#6C7A78]">
+                                      {act.notes}
+                                    </p>
+                                  )}
+                                {act.type === 'clinical_note' && (
+                                  <p className="mt-0.5 text-[11px] text-[#6C7A78]">
+                                    {act.description}
+                                  </p>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+
+                          {msg.applied ? (
+                            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E7569]">
+                              <CheckCircle2 className="h-4 w-4 text-[#259688]" />
+                              Aplicado automaticamente no prontuário!
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              className="w-full"
+                              disabled={
+                                isWriteLocked ||
+                                !patientId ||
+                                applyingMsgId === msg.id
+                              }
+                              onClick={() => void handleApplyActions(msg)}
+                            >
+                              <Wand2 className="h-3.5 w-3.5" />
+                              {applyingMsgId === msg.id
+                                ? 'Aplicando...'
+                                : 'Aplicar no Odontograma / Prontuário'}
+                            </Button>
+                          )}
+                        </div>
+                      )}
 
                     {msg.role === 'assistant' && (
                       <div className="flex justify-end border-t border-[#EBF3F1] pt-2">
@@ -340,7 +486,7 @@ export function ClinicAiDrawer() {
                   }}
                   placeholder={
                     isOnline
-                      ? 'Pergunte sobre agenda, estoque, paciente ou peça um rascunho...'
+                      ? 'Ex.: Marcar cárie MO no 16, canal a fazer no 26 e dente 38 ausente...'
                       : 'Conecte-se à internet para usar a IA...'
                   }
                   disabled={!isOnline || isSending}
@@ -362,7 +508,7 @@ export function ClinicAiDrawer() {
                 </Button>
               </div>
               <p className="mt-2 text-[11px] text-[#6C7A78]">
-                A IA auxilia com resumos e rascunhos — sempre revise antes de salvar no prontuário.
+                A IA propõe as marcações e você confirma em 1 clique antes de gravar no prontuário.
               </p>
             </form>
           </div>
